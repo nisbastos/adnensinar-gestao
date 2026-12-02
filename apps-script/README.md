@@ -10,6 +10,7 @@ Um único projeto de Apps Script, na conta **adnensinar@gmail.com**, faz três c
    **ADN Gestão — Backups** da Drive (ficam os dos últimos 30 dias).
 3. **Emails de pagamento** — os botões da página Mensalidades ("Informação de pagamento" e
    "Lembrete de prazo") enviam os emails a partir da conta do ADN, com os textos de sempre.
+   Também são enviados automaticamente no dia 1 e no dia 8 às 9h.
    O lembrete só vai para os encarregados com a mensalidade por pagar.
 
 ## Ficheiros
@@ -20,7 +21,7 @@ Um único projeto de Apps Script, na conta **adnensinar@gmail.com**, faz três c
 | `Inscricao.gs` | Conversão e uniformização dos dados (cópia de `js/inscricao.js`) |
 | `Backup.gs` | Backup em Excel às 8h e 20h |
 | `Folhas.gs` | Folhas do Excel (cópia de `js/backup-folhas.js`) |
-| `Emails.gs` | Emails de pagamento (dia 1 e dia 8) pedidos pelo site |
+| `Emails.gs` | Emails de pagamento (dia 1 e dia 8): automáticos e pelos botões do site |
 
 ## Instalar (uma vez, ~10 min)
 
@@ -53,6 +54,24 @@ Um único projeto de Apps Script, na conta **adnensinar@gmail.com**, faz três c
    (fica em `js/app.js`, `URL_EMAILS`).
 6. **Desliga a automação antiga** (projeto "Automatização Emails" → Acionadores → apaga os dos dias 1 e 8),
    senão os pais recebem os emails duas vezes.
+
+### Envio automático no dia 1 e no dia 8
+
+1. Cola a versão nova de `Emails.gs` no projeto e guarda.
+2. Função `instalarEmailsAutomaticos` → **Executar** (uma vez). Fica agendado:
+   - **dia 1, entre as 9h e as 10h** — "Início do Período de Pagamento" para os encarregados de todos os alunos ativos;
+   - **dia 8, entre as 9h e as 10h** — "Último Dia para Pagamento" só para os encarregados com a mensalidade
+     do mês **Por pagar** ou **Parcial** no site.
+3. Confirma que a automação antiga (projeto "Automatização Emails") não tem acionadores nos dias 1 e 8.
+
+Regras do envio automático:
+- Se o email desse mês já tiver sido enviado (por exemplo, pelo botão do site), não envia outra vez.
+- No dia 8, se ainda não houver mensalidades geradas no mês, não envia e manda um aviso para adnensinar@gmail.com.
+- Depois de cada envio chega um resumo a adnensinar@gmail.com (no dia 8, com a lista dos alunos em falta).
+- Para desligar: função `desligarEmailsAutomaticos` → **Executar**. Os botões do site continuam a funcionar.
+
+Antes do dia 8, as mensalidades já pagas têm de estar marcadas como **Pago** no site, senão esses pais
+também recebem o lembrete.
 
 Se mudares `Emails.gs` depois, é preciso **Implementar → Gerir implementações → editar → Nova versão**
 para o site passar a usar a versão nova (o URL mantém-se).

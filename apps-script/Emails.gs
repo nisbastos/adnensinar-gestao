@@ -4,6 +4,8 @@
      de educação dos alunos ativos.
    • "ultimo" — Último Dia para Pagamento (dia 8): só os encarregados dos alunos
      com a mensalidade do mês por pagar (ou paga em parte).
+   Também são enviados automaticamente (dia 1 e dia 8, às 9h): ver
+   instalarEmailsAutomaticos().
    O site chama este script (publicado como "Aplicação Web") e o script confirma
    que quem carregou no botão é Admin antes de enviar.
    Instruções: apps-script/README.md
@@ -35,6 +37,77 @@ function doPost(e) {
 function testarEmailInicio() {
   const mes = Utilities.formatDate(new Date(), 'Europe/Lisbon', 'yyyy-MM') + '-01';
   console.log(JSON.stringify(enviarEmailPagamento_('inicio', mes, true, 'teste no editor')));
+}
+
+// ---------- Envio automático (dia 1 e dia 8, às 9h) ----------
+
+/** Agenda os envios automáticos: dia 1 (todos) e dia 8 (só quem falta pagar), às 9h. Corre uma vez. */
+function instalarEmailsAutomaticos() {
+  ScriptApp.getProjectTriggers()
+    .filter(function (t) { return ['emailAutomaticoDia1', 'emailAutomaticoDia8'].indexOf(t.getHandlerFunction()) >= 0; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('emailAutomaticoDia1').timeBased().onMonthDay(1).atHour(9).inTimezone('Europe/Lisbon').create();
+  ScriptApp.newTrigger('emailAutomaticoDia8').timeBased().onMonthDay(8).atHour(9).inTimezone('Europe/Lisbon').create();
+  console.log('Emails de pagamento agendados: dia 1 e dia 8, entre as 9h e as 10h.');
+}
+
+/** Para desligar os envios automáticos (os botões do site continuam a funcionar). */
+function desligarEmailsAutomaticos() {
+  ScriptApp.getProjectTriggers()
+    .filter(function (t) { return ['emailAutomaticoDia1', 'emailAutomaticoDia8'].indexOf(t.getHandlerFunction()) >= 0; })
+    .forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  console.log('Envios automáticos desligados.');
+}
+
+function emailAutomaticoDia1() { envioAutomatico_('inicio'); }
+function emailAutomaticoDia8() { envioAutomatico_('ultimo'); }
+
+function envioAutomatico_(tipo) {
+  const mesIso = Utilities.formatDate(new Date(), 'Europe/Lisbon', 'yyyy-MM') + '-01';
+  const nome = tipo === 'inicio' ? 'Início do Período de Pagamento' : 'Último Dia para Pagamento';
+  const mesTxt = MESES_EMAIL[Number(mesIso.slice(5, 7)) - 1] + ' ' + mesIso.slice(0, 4);
+
+  // Se já foi enviado este mês (por exemplo, pelo botão do site), não envia outra vez.
+  const ja = JSON.parse(supabase_('get',
+    '/rest/v1/envios_email?select=enviado_em&tipo=eq.' + tipo + '&mes=eq.' + mesIso + '&teste=eq.false&limit=1'));
+  if (ja.length) {
+    console.log(nome + ' de ' + mesTxt + ' já tinha sido enviado. Nada a fazer.');
+    return;
+  }
+
+  // No dia 8, sem mensalidades geradas não dá para saber quem falta pagar: avisa em vez de enviar.
+  if (tipo === 'ultimo') {
+    const linhas = JSON.parse(supabase_('get', '/rest/v1/mensalidades?select=id&mes=eq.' + mesIso + '&limit=1'));
+    if (!linhas.length) {
+      avisarCentro_('⚠️ Lembrete de pagamento NÃO enviado (' + mesTxt + ')',
+        'Hoje é dia 8, mas ainda não há mensalidades geradas em ' + mesTxt + ' no site de gestão, ' +
+        'por isso não dá para saber quem falta pagar.\n\nGera as mensalidades, marca as pagas e envia o ' +
+        '"Lembrete de prazo" pelo botão da página Mensalidades.');
+      return;
+    }
+  }
+
+  try {
+    const r = enviarEmailPagamento_(tipo, mesIso, false, 'automático');
+    avisarCentro_('✅ ' + nome + ' enviado (' + mesTxt + ')',
+      'Foi enviado automaticamente para ' + r.enviados + ' encarregados de educação.' +
+      (tipo === 'ultimo' ? '\n\nAlunos com a mensalidade por pagar:\n- ' + r.alunos.join('\n- ') : ''));
+  } catch (err) {
+    const msg = String(err && err.message ? err.message : err);
+    if (tipo === 'ultimo' && /Não há mensalidades por pagar/.test(msg)) {
+      avisarCentro_('✅ Lembrete de pagamento não foi preciso (' + mesTxt + ')',
+        'Todas as mensalidades de ' + mesTxt + ' estão marcadas como pagas no site. Não foi enviado nenhum email.');
+      return;
+    }
+    avisarCentro_('⚠️ Erro no envio automático: ' + nome + ' (' + mesTxt + ')',
+      'O email não foi enviado. Erro: ' + msg + '\n\nPodes enviá-lo pelo botão da página Mensalidades.');
+    throw err;
+  }
+}
+
+/** Resumo curto para a conta do centro (não vai para os pais). */
+function avisarCentro_(assunto, texto) {
+  MailApp.sendEmail({ to: EMAIL_CENTRO, subject: '[ADN Gestão] ' + assunto, body: texto, name: REMETENTE_NOME });
 }
 
 // ---------- Lógica ----------
